@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark">
+<title>Baton · Screen</title>
+<style>
+:root { color-scheme:dark; font:15px/1.4 "Segoe UI Variable",system-ui,sans-serif; color:#f1f1ef; background:#252525; }
+* { box-sizing:border-box; }
+[hidden] { display:none!important; }
+body { margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+header { display:flex; gap:10px; align-items:center; flex:none; padding:4px clamp(12px,3vw,28px); min-height:48px; border-bottom:1px solid #424242; }
+.brand { font-size:20px; font-weight:650; letter-spacing:-.06em; }
+#state { margin-right:auto; color:#bbb; font-size:12px; }
+#quality { color:inherit; background:#303030; font:inherit; border:1px solid #515151; padding:6px; border-radius:8px; min-height:36px; }
+button,input,textarea { font:inherit; }
+button { padding:6px 10px; min-height:40px; border:0; color:inherit; border-radius:6px; background:transparent; cursor:pointer; }
+button:hover,button[aria-pressed=true] { background:#414141; }
+button:disabled { opacity:.44; cursor:default; }
+:focus-visible { outline:2px solid #eee; outline-offset:2px; }
+#pair { flex:1; display:grid; place-items:center; padding:20px; }
+#pair form { display:grid; gap:12px; width:min(100%,320px); }
+h1,h2,p { margin:0; }
+h1 { font-size:26px; letter-spacing:-.04em; font-weight:620; }
+label,#pair-msg,#note,#chat-state { color:#c0c0be; font-size:14px; }
+input,textarea { border:1px solid #626262; border-radius:7px; padding:10px 12px; min-width:0; color:inherit; background:#303030; font-size:16px; }
+#code { font-family:ui-monospace,monospace; letter-spacing:.1em; text-transform:uppercase; }
+#connect { background:#e9e9e6; color:#252525; font-weight:600; }
+#pair-msg { min-height:1.5em; }
+#desk { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; }
+#screen { position:relative; flex:1; min-height:0; display:flex; justify-content:center; align-items:center; overflow:hidden; background:#151515; container-type:size; }
+#screen :is(img,canvas) { display:block; max-width:100%; max-height:100%; width:min(100cqw,calc(100cqh * var(--ratio))); height:auto; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:manipulation; }
+#screen.can-click :is(img,canvas) { cursor:crosshair; }
+#contact { pointer-events:none; position:absolute; width:26px; height:26px; transform:translate(-50%,-50%); border:2px solid white; border-radius:50%; box-shadow:0 0 0 1px #0009,inset 0 0 0 1px #0009; }
+#placeholder { text-align:center; padding:15px; color:#b5b5b5; }
+#note:not(:empty) { padding:6px 12px; }
+#measure { padding:0 12px; font-size:13px; display:flex; align-items:center; flex-wrap:wrap; }
+#measure a { color:inherit; margin-left:8px; }
+#editor,#chat { padding:8px 12px; border-top:1px solid #494949; }
+#editor { display:flex; gap:6px; }
+#typing { flex:1; }
+#chat { width:100%; max-height:48dvh; min-height:0; display:flex; flex-direction:column; gap:8px; }
+#conversation { min-height:0; overflow:auto; overscroll-behavior:contain; }
+#chat form { display:flex; width:min(100%,700px); margin:auto; align-items:center; gap:8px; }
+#prompt { flex:1; resize:vertical; }
+#answer,#chat-state { width:100%; max-width:700px; margin:0 auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+#chat-history,#chat-review,#chat-prompt-sent,#chat-events { max-width:700px; margin:4px auto; overflow-wrap:anywhere; }
+#chat-history pre { white-space:pre-wrap; font:inherit; }
+#chat-prompt-sent,#chat-events { color:#bcbcbc; font-size:13px; }
+.sr { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+@media (orientation:landscape) and (min-width:680px) {
+  #desk:has(#chat:not([hidden])) { display:grid; grid-template-areas:"chat screen" "chat measure" "chat editor" "chat note"; grid-template-columns:clamp(250px,30vw,410px) minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto auto auto; }
+  #chat { grid-area:chat; border:0; border-right:1px solid #424242; max-height:none; padding:14px; background:#202020; }
+  #conversation { flex:1; }
+  #screen { grid-area:screen; }
+  #measure { grid-area:measure; }
+  #editor { grid-area:editor; }
+  #note { grid-area:note; }
+}
+@media (max-width:520px) {
+  header { gap:2px; padding-inline:8px; font-size:13px; flex-wrap:wrap; }
+  header:has(#quality:not([hidden])) .brand { display:none; }
+  #state { max-width:68px; }
+  #quality { padding-inline:4px; }
+  header button { padding-inline:6px; }
+}
+@media (orientation:landscape) and (max-height:540px) { header { min-height:36px; padding-block:0; } header button { min-height:36px; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Baton</span><span id="state" role="status">Connecting…</span>
+  <select id="quality" aria-label="Screen quality" hidden>
+    <option value="auto">Auto</option><option value="smooth">Smooth</option><option value="detail">Detail</option>
+  </select>
+  <button id="chat-toggle" type="button" aria-pressed="false" hidden>Chat</button>
+  <button id="keyboard" type="button" aria-pressed="false" hidden disabled>Keyboard</button>
+  <button id="disconnect" type="button" hidden>Disconnect</button>
+</header>
+<main id="pair" hidden>
+  <form id="pair-form"><h1>Pair with computer</h1><label for="code">Enter the code shown on your computer.</label><input id="code" required maxlength="32" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX" enterkeyhint="go"><button id="connect">Connect</button><p id="pair-msg" role="status"></p></form>
+</main>
+<main id="desk" hidden>
+  <div id="screen" aria-label="Computer screen"><span id="placeholder">Waiting for screen…</span><span id="contact" aria-hidden="true" hidden></span></div>
+  <div id="measure" hidden><button id="measure-start" type="button">Measure 10s</button> <span id="measure-result" role="status"></span><a id="measure-save" hidden>Save JSON</a></div>
+  <div id="editor" hidden><label class="sr" for="typing">Type on the computer</label><input id="typing" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type on the computer"><button type="button" id="done">Done</button></div>
+  <section id="chat" hidden aria-label="Codex chat">
+    <div id="conversation">
+      <details id="chat-history" hidden><summary>Earlier turns</summary><pre></pre></details>
+      <p id="chat-prompt-sent"></p><p id="answer"></p><p id="chat-events"></p>
+    </div>
+    <p id="chat-review" hidden><span></span> <button type="button" id="decline">Decline</button></p>
+    <form id="chat-form"><label for="prompt" class="sr">Message Codex</label><textarea id="prompt" rows="1" maxlength="2048" placeholder="Message Codex"></textarea><button id="send" disabled>Send</button><button type="button" id="stop" hidden>Stop</button></form><p id="chat-state" role="status"></p>
+  </section>
+  <p id="note" role="status"></p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const screenBox = $('screen'), typing = $('typing');
+let paired = false, canControl = false, canChat = false, seq = 0;
+let epoch = 0, pixels = 0, frame = null, image = null, pointer = null;
+let polling = false, busy = false, timer, staleTimer, seen = 0;
+let compactFrames = false, qualityStreak = 0;
+const compactPath = 'frame.jpg?quality=low&edge=960';
+let frameRequest = null;
+let patchesEnabled = true, consecutivePatches = 0, idleFrames = 0;
+let editable = false, composing = false, finishTyping = false, committed = '', sealed = '', textEpoch = 0;
+let chatRevision = null, chatRunning = false, chatReading = false, chatEpoch = 0;
+let taskSeq = 0, taskBusy = false, taskBlocked = false, approvalId = null, chatTimer;
+let restoreChat = false;
+let sample = null, sampleTimer, sampleUrl;
+
+function resetSample() {
+  sample = null;
+  clearTimeout(sampleTimer);
+  if (sampleUrl) URL.revokeObjectURL(sampleUrl);
+  sampleUrl = null;
+  $('measure-save').removeAttribute('href');
+  $('measure-save').hidden = true;
+  $('measure-start').disabled = false;
+  $('measure-result').textContent = '';
+  $('measure').hidden = !paired || location.hash !== '#measure';
+}
+window.addEventListener('hashchange', resetSample);
+$('measure-start').onclick = () => {
+  if (!paired || document.hidden || location.hash !== '#measure') return;
+  resetSample();
+  const start = performance.now();
+  const run = {start, frames:[]};
+  sample = run;
+  const at = new Date().toISOString();
+  $('measure-start').disabled = true;
+  $('measure-result').textContent = 'Measuring…';
+  sampleTimer = setTimeout(() => {
+    if (sample !== run || !paired || document.hidden) return;
+    sample = null;
+    const elapsed = performance.now() - start;
+    const fps = 1000 * run.frames.length / elapsed;
+    const result = {method:'decoded image attached at next animation frame, v1', utc:at,
+      elapsed_ms:elapsed, fps, frames:run.frames};
+    const body = new Blob([JSON.stringify(result)], {type:'application/json'});
+    sampleUrl = URL.createObjectURL(body);
+    $('measure-save').href = sampleUrl;
+    $('measure-save').download = 'baton-screen-' + at.replace(/[:.]/g, '-') + '.json';
+    $('measure-save').hidden = false;
+    const times = run.frames.map(item => item.request_to_raf_ms).sort((a,b) => a-b);
+    const p95 = times.length ? ' · p95 ' + Math.round(times[Math.ceil(times.length*.95)-1]) + ' ms' : '';
+    $('measure-result').textContent = fps.toFixed(1) + ' FPS · ' + run.frames.length + ' frames' + p95;
+    $('measure-start').disabled = false;
+  }, 10000);
+};
+function sampleFrame(run, node, started, data) {
+  requestAnimationFrame(() => {
+    if (sample !== run || image !== node || document.hidden || started < run.start) return;
+    const now = performance.now();
+    run.frames.push({at_ms:now - run.start, request_to_raf_ms:now - started,
+      bytes:data.blob.size, width:data.width, height:data.height});
+  });
+}
+
+async function request(path, body, ctl = new AbortController(), base = null) {
+  const timeout = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const options = {mode:'same-origin', credentials:'same-origin', redirect:'error', cache:'no-store', signal:ctl.signal};
+    if (base) options.headers = {'X-Baton-Base':base.id};
+    if (body !== undefined) Object.assign(options, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const response = await fetch('/api/' + path, options);
+    if (response.ok && (path === 'frame.jpg' || path === compactPath)) {
+      const headersAt = performance.now();
+      const blob = await response.blob();
+      return {frame_id:response.headers.get('X-Baton-Frame'), width:Number(response.headers.get('X-Baton-Width')),
+              base:response.headers.get('X-Baton-Base'), rect:response.headers.get('X-Baton-Rect'),
+              height:Number(response.headers.get('X-Baton-Height')), bodyMs:performance.now()-headersAt, blob};
+    }
+    const data = await response.json();
+    if (!response.ok) throw Object.assign(new Error('Host declined request'), {status:response.status, next:data.next_seq});
+    return data;
+  } finally { clearTimeout(timeout); }
+}
+function status(s) { $('state').textContent = s; }
+function note(s) { $('note').textContent = s; }
+function buttons() {
+  $('disconnect').disabled = busy;
+  $('keyboard').disabled = !editable || !frame || busy;
+  $('send').disabled = taskBusy || taskBlocked || chatRevision === null || chatRunning;
+  $('stop').disabled = $('decline').disabled = taskBusy || taskBlocked || chatRevision === null;
+}
+function closeEditor() {
+  textEpoch++;
+  typing.blur();
+  typing.value = committed = sealed = '';
+  composing = finishTyping = false;
+  $('editor').hidden = true;
+  $('keyboard').setAttribute('aria-pressed','false');
+}
+function clearScreen(label) {
+  pixels++;
+  $('contact').hidden = true;
+  pointer = frame = null;
+  seen = consecutivePatches = idleFrames = 0;
+  if (image) image.remove();
+  image = null;
+  $('placeholder').textContent = label;
+  $('placeholder').hidden = false;
+  editable = false;
+  closeEditor();
+  buttons();
+}
+function showPair(message) {
+  epoch++;
+  frameRequest?.abort();
+  $('quality').hidden = true;
+  restoreChat = false;
+  clearTimeout(timer);
+  clearTimeout(staleTimer);
+  paired = canControl = canChat = busy = false;
+  resetSample();
+  clearScreen('');
+  closeChat();
+  $('disconnect').hidden = $('keyboard').hidden = $('chat-toggle').hidden = $('desk').hidden = true;
+  $('pair').hidden = false;
+  $('connect').disabled = false;
+  $('pair-msg').textContent = message;
+  status('Not paired');
+}
+function openSession(data) {
+  if (!Number.isSafeInteger(data.next_seq) || data.next_seq < 1) throw new Error('Invalid session');
+  epoch++;
+  seq = data.next_seq;
+  taskSeq = data.task_next_seq;
+  taskBlocked = !Number.isSafeInteger(taskSeq) || taskSeq < 1;
+  taskBusy = false;
+  paired = true;
+  resetSample();
+  compactFrames = false; qualityStreak = 0;
+  patchesEnabled = true;
+  $('quality').value = 'auto';
+  $('quality').hidden = false;
+  canControl = data.allow_control === true;
+  canChat = data.chat_available === true;
+  $('desk').hidden = $('disconnect').hidden = false;
+  $('keyboard').hidden = !canControl;
+  $('chat-toggle').hidden = !canChat;
+  $('pair').hidden = true;
+  screenBox.classList.toggle('can-click', canControl);
+  clearScreen('Waiting for screen…');
+  status('Waiting');
+  note(canControl ? '' : 'View only. Enable control on the computer to use touch.');
+  schedule(0);
+}
+function schedule(delay) {
+  clearTimeout(timer);
+  if (paired && !document.hidden) timer = setTimeout(readFrame, delay);
+}
+function fresh(f) { return !!f && performance.now() - f.started < 2800; }
+$('quality').onchange = () => {
+  qualityStreak = 0;
+  compactFrames = $('quality').value === 'smooth';
+  consecutivePatches = idleFrames = 0;
+  schedule(0);
+};
+function patchBounds(data, base) {
+  if (data.rect === null && data.base === null) return null;
+  if (!base || data.base !== base.id || data.width !== base.w || data.height !== base.h ||
+      !/^\d+,\d+,\d+,\d+$/.test(data.rect)) throw new Error('Unknown frame reference');
+  const [x,y,w,h] = data.rect.split(',').map(Number);
+  if (data.blob.size ? (!w || !h || x+w > base.w || y+h > base.h) : (x || y || w || h))
+    throw new Error('Invalid patch bounds');
+  return {x,y,w,h};
+}
+async function decodePixels(data, rect) {
+  if (!data.blob.size && rect) return null;
+  if (!data.blob.size || !['image/png','image/jpeg'].includes(data.blob.type)) throw new Error('Unknown format');
+  const next = new Image();
+  next.alt = 'Computer screen'; next.draggable = false;
+  const objectUrl = URL.createObjectURL(data.blob);
+  try {
+    next.src = objectUrl;
+    await next.decode();
+  } finally { URL.revokeObjectURL(objectUrl); }
+  if (next.naturalWidth !== (rect?.w ?? data.width) || next.naturalHeight !== (rect?.h ?? data.height))
+    throw new Error('Wrong image dimensions');
+  return next;
+}
+function compositePatch(source, patch, rect, base) {
+  const next = document.createElement('canvas');
+  next.width = base.w; next.height = base.h;
+  next.setAttribute('aria-label','Computer screen');
+  const ctx = next.getContext('2d',{alpha:false});
+  next.addEventListener('contextlost', () => {
+    if (image === next) {
+      patchesEnabled = false;
+      clearScreen('Refreshing screen…');
+      status('Waiting');
+      schedule(0);
+    }
+  });
+  ctx.drawImage(source,0,0);
+  ctx.drawImage(patch,rect.x,rect.y);
+  return next;
+}
+async function readFrame() {
+  if (!paired || document.hidden) return;
+  if (polling || busy || pointer) { schedule(65); return; }
+  const version = pixels, session = epoch, started = performance.now();
+  const mode = $('quality').value;
+  // Sample full bodies at startup and periodically. Small patches cannot
+  // establish the time needed to transfer a full image on this connection.
+  const limit = compactFrames && mode === 'auto' ? 7 : 48;
+  const base = patchesEnabled && fresh(frame) && frame.compact === compactFrames &&
+    mode !== 'detail' && (mode === 'smooth' || seen >= 3) && consecutivePatches < limit ? frame : null;
+  const ctl = new AbortController();
+  frameRequest = ctl;
+  polling = true;
+  const framePeriod = 1000 / 24;
+  let delay;
+  try {
+    const compact = compactFrames;
+    const data = await request(compact ? compactPath : 'frame.jpg', undefined, ctl, base);
+    if (!data.frame_id || !Number.isSafeInteger(data.width) || !Number.isSafeInteger(data.height) ||
+        data.width <= 0 || data.height <= 0) throw new Error('Incomplete frame');
+    const rect = patchBounds(data, base);
+    const decoded = await decodePixels(data, rect);
+    if (session !== epoch || version !== pixels || busy || pointer || document.hidden) return;
+    const candidate = {id:data.frame_id, w:data.width, h:data.height, started, compact};
+    if (!fresh(candidate) || (rect && (frame !== base || !image?.isConnected))) throw new Error('Expired frame');
+    const next = !rect ? decoded : decoded ? compositePatch(image,decoded,rect,base) : image;
+    consecutivePatches = rect ? consecutivePatches + 1 : 0;
+    idleFrames = decoded ? 0 : idleFrames + 1;
+    if (idleFrames >= 5) delay = 75;
+    // Slow capture or a busy decoder should not lower image detail. Measure
+    // delivery of the response body after headers, excluding capture time and RTT.
+    if (mode === 'auto' && $('quality').value === mode && (!rect || data.bodyMs > 100)) {
+      const switchQuality = compactFrames ? data.bodyMs < 24 : data.bodyMs > 100;
+      qualityStreak = switchQuality ? qualityStreak + 1 : 0;
+      if (qualityStreak >= (compactFrames ? 2 : 3)) {
+        compactFrames = !compactFrames;
+        qualityStreak = 0;
+      }
+    }
+    screenBox.style.setProperty('--ratio',String(data.width / data.height));
+    if (!image) screenBox.append(next);
+    else if (image !== next) image.replaceWith(next);
+    image = next; frame = candidate;
+    if (sample && decoded) sampleFrame(sample, next, started, data);
+    $('placeholder').hidden = true;
+    if (++seen >= 2) status(canControl ? 'Live' : 'View only');
+    clearTimeout(staleTimer);
+    staleTimer = setTimeout(() => {
+      if (image === next) { clearScreen('Waiting for a fresh screen…'); status('Waiting'); }
+    }, 2800 - (performance.now() - started));
+    buttons();
+    flushText();
+  } catch (error) {
+    if (session === epoch && version === pixels && !document.hidden) {
+      if (error.status === 401 || error.status === 403) { showPair('Session ended. Get a new code on the computer.'); return; }
+      if (base && !error.status && error.name !== 'AbortError') patchesEnabled = false;
+      clearScreen('Screen unavailable. Check that the computer is unlocked and sharing.');
+      status('Waiting');
+      delay = 650;
+    }
+  } finally {
+    frameRequest = null;
+    polling = false;
+    if (delay === undefined && pixels !== version && !busy && !pointer) delay = 0;
+    if (session === epoch) schedule(delay ?? Math.max(0, framePeriod - (performance.now() - started)));
+  }
+}
+
+async function action(kind, details = {}) {
+  if (!paired || busy || document.hidden) return null;
+  const session = epoch, sent = seq;
+  busy = true; pixels++; frame = pointer = null; buttons();
+  // An older frame cannot acknowledge this action. Drop its download immediately.
+  frameRequest?.abort();
+  try {
+    const data = await request('action', {kind, seq:sent, ...details});
+    if (session !== epoch) return null;
+    if (data.next_seq !== sent + 1) throw new Error('Unconfirmed sequence');
+    seq = data.next_seq;
+    if (kind === 'disconnect') { showPair('Disconnected.'); return null; }
+    return data;
+  } catch (error) {
+    if (session !== epoch) return null;
+    if (error.status === 401 || error.status === 403) showPair('Session ended. Get a new code on the computer.');
+    else if (kind === 'disconnect' || !Number.isSafeInteger(error.next) || error.next !== sent + 1) {
+      showPair('Action unconfirmed. Check the computer and get a new code before reconnecting.');
+    } else {
+      seq = error.next;
+      clearScreen('Refreshing screen…'); status('Waiting');
+      note('Action unconfirmed. Check the screen before trying again.');
+    }
+    return null;
+  } finally { if (session === epoch) { busy = false; buttons(); schedule(0); } }
+}
+function point(e,img,f) {
+  const r = img.getBoundingClientRect();
+  const x = (e.clientX-r.left)/r.width, y = (e.clientY-r.top)/r.height;
+  return x >= 0 && y >= 0 && x < 1 && y < 1 ? {x:Math.floor(x*f.w), y:Math.floor(y*f.h)} : null;
+}
+screenBox.addEventListener('pointerdown', e => {
+  if (!e.isPrimary) { pointer = null; pixels++; return; }
+  if (!canControl || busy || e.button !== 0 || !fresh(frame) || e.target !== image) return;
+  pixels++;
+  pointer = {id:e.pointerId, f:frame, img:image, x:e.clientX, y:e.clientY};
+  screenBox.setPointerCapture(e.pointerId);
+});
+screenBox.addEventListener('pointermove', e => {
+  if (pointer?.id === e.pointerId && Math.hypot(e.clientX-pointer.x, e.clientY-pointer.y) > 10) pointer = null;
+});
+screenBox.addEventListener('pointercancel', () => { pointer = null; });
+screenBox.addEventListener('lostpointercapture', () => { pointer = null; });
+screenBox.addEventListener('pointerup', async e => {
+  const p = pointer;
+  pointer = null;
+  if (!p || p.id !== e.pointerId || frame !== p.f || !fresh(p.f) || image !== p.img ||
+      Math.hypot(e.clientX-p.x, e.clientY-p.y) > 10) return;
+  const xy = point(e,p.img,p.f);
+  if (!xy) return;
+  const box = screenBox.getBoundingClientRect();
+  $('contact').style.left = (e.clientX - box.left) + 'px';
+  $('contact').style.top = (e.clientY - box.top) + 'px';
+  $('contact').hidden = false;
+  closeEditor(); editable = false; note('');
+  const editVersion = textEpoch;
+  const data = await action('click', {frame_id:p.f.id,...xy});
+  $('contact').hidden = true;
+  if (data && editVersion === textEpoch && !document.hidden) {
+    editable = data.result?.editable === true;
+    buttons();
+  }
+});
+$('keyboard').onclick = () => {
+  if (!editable || !fresh(frame) || busy) return;
+  $('editor').hidden = false;
+  $('keyboard').setAttribute('aria-pressed','true');
+  typing.focus({preventScroll:true});
+};
+$('done').onclick = () => {
+  if (!composing && typing.value === committed) { closeEditor(); return; }
+  finishTyping = true;
+  void flushText();
+};
+typing.addEventListener('compositionstart', () => { composing = true; });
+typing.addEventListener('compositionend', () => { composing = false; flushText(); });
+typing.addEventListener('input', e => { if (!e.isComposing) flushText(); });
+async function flushText() {
+  if (!editable || $('editor').hidden || composing || document.hidden) return;
+  if (!typing.value.startsWith(sealed)) {
+    typing.value = sealed;
+    note('Only new text can be sent. Edit earlier text on the computer.');
+    return;
+  }
+  if (busy || !fresh(frame) || typing.value === committed) return;
+  const add = Array.from(typing.value.slice(committed.length)).slice(0,500).join('');
+  const editVersion = textEpoch;
+  sealed = committed + add;
+  const data = await action('text', {frame_id:frame.id, text:add});
+  if (data && editVersion === textEpoch) {
+    committed = sealed;
+    if (data.result?.editable === false) {
+      editable = false; closeEditor();
+      note('Text sent. Tap the field again to continue typing.');
+    } else {
+      note('');
+      if (finishTyping && typing.value === committed) closeEditor();
+    }
+  }
+}
+$('disconnect').onclick = () => { closeEditor(); void action('disconnect'); };
+function closeChat() {
+  chatEpoch++;
+  clearTimeout(chatTimer);
+  $('chat').hidden = true; $('chat-toggle').setAttribute('aria-pressed','false');
+  $('prompt').value = $('answer').textContent = $('chat-state').textContent = '';
+  $('chat-prompt-sent').textContent = $('chat-events').textContent = $('chat-history').querySelector('pre').textContent = '';
+  $('chat-review').hidden = $('chat-history').hidden = true;
+  $('chat-history').open = false;
+  approvalId = chatRevision = null; chatRunning = false;
+}
+function showChatState(data) {
+  const conversation = $('conversation');
+  const following = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 36;
+  chatRevision = Number.isSafeInteger(data.revision) ? data.revision : null;
+  chatRunning = ['starting','running','interrupting'].includes(data.status);
+  const history = data.history || [];
+  $('chat-history').hidden = !history.length;
+  $('chat-history').querySelector('pre').textContent = history.map(t => t.prompt + '\n' + (t.answer || t.status)).join('\n\n');
+  $('chat-prompt-sent').textContent = data.prompt || '';
+  $('answer').textContent = data.answer || '';
+  $('chat-events').textContent = data.activity?.at(-1) || '';
+  approvalId = data.approval?.id || null;
+  $('chat-review').hidden = !approvalId;
+  $('chat-review').querySelector('span').textContent = approvalId ? 'Read-only session · ' + data.approval.kind + ' request' : '';
+  $('chat-state').textContent = taskBlocked ? 'Request unconfirmed. Reload to check the task.'
+    : data.outcome_unknown ? 'Outcome unconfirmed' : data.status === 'failed' ? 'Task failed' : data.status || '';
+  $('stop').hidden = !chatRunning; buttons();
+  if (following) conversation.scrollTop = conversation.scrollHeight;
+}
+async function readChat() {
+  clearTimeout(chatTimer);
+  if (!paired || !canChat || $('chat').hidden || document.hidden) return;
+  if (chatReading || taskBusy) { chatTimer = setTimeout(readChat,200); return; }
+  const version = chatEpoch;
+  chatReading = true;
+  try { const data = await request('tasks'); if (version === chatEpoch) showChatState(data); }
+  catch (error) {
+    if (version === chatEpoch) {
+      if (error.status === 401) showPair('Session ended. Get a new code on the computer.');
+      else { chatRevision = null; $('chat-state').textContent = chatRunning
+        ? 'Connection lost. Last seen running on the computer.' : 'Connection lost. Checking task status…'; buttons(); }
+    }
+  } finally {
+    chatReading = false;
+    if (paired && !$('chat').hidden && !document.hidden) {
+      clearTimeout(chatTimer); chatTimer = setTimeout(readChat,chatRunning ? 180 : 1100);
+    }
+  }
+}
+function openChat() {
+  if (!paired || !canChat) return;
+  closeEditor(); $('chat').hidden = false; $('chat-toggle').setAttribute('aria-pressed','true'); void readChat();
+}
+$('chat-toggle').onclick = () => { if ($('chat').hidden) openChat(); else closeChat(); };
+async function task(kind) {
+  if (!paired || !canChat || taskBusy || taskBlocked || chatRevision === null || document.hidden) return;
+  const prompt = $('prompt').value.trim();
+  if (kind === 'task_start' && !prompt) return;
+  const session = epoch, version = ++chatEpoch, sent = taskSeq;
+  taskBusy = true; buttons();
+  try {
+    const data = await request('task/action', {kind, seq:sent, expected_revision:chatRevision,
+      ...(kind === 'task_start' ? {text:prompt} : kind === 'task_decline' ? {approval_id:approvalId} : {})});
+    if (session !== epoch) return;
+    if (data.next_seq !== sent+1) throw new Error('Unconfirmed task request');
+    taskSeq = data.next_seq;
+    if (version === chatEpoch && !$('chat').hidden) {
+      if (kind === 'task_start') $('prompt').value = '';
+      showChatState(data.result);
+    }
+  } catch (error) {
+    if (session !== epoch) return;
+    if (error.status === 401 || error.status === 403) { showPair('Session ended. Get a new code on the computer.'); return; }
+    if (error.next === sent + 1) { taskSeq = error.next; chatRevision = null; }
+    else { taskBlocked = true; $('chat-state').textContent = 'Request unconfirmed. Reload to check the task.'; }
+  } finally {
+    if (session === epoch) { taskBusy = false; buttons(); void readChat(); }
+  }
+}
+$('chat-form').onsubmit = e => { e.preventDefault(); void task('task_start'); };
+$('stop').onclick = () => { void task('task_interrupt'); };
+$('decline').onclick = () => { if (approvalId) void task('task_decline'); };
+$('pair-form').onsubmit = async e => {
+  e.preventDefault();
+  if ($('connect').disabled) return;
+  const code = $('code').value.trim().replace(/[\s-]/g,'').toUpperCase();
+  if (!/^[A-Z2-7]{12}$/.test(code)) { $('pair-msg').textContent = 'Enter the 12-character code.'; return; }
+  $('connect').disabled = true; $('code').value = '';
+  try { openSession(await request('pair',{code})); }
+  catch { showPair('Pairing failed. Check the code or get a new one on the computer.'); }
+};
+function pause() {
+  if (!paired) return;
+  if (sample) resetSample();
+  restoreChat = restoreChat || !$('chat').hidden;
+  clearTimeout(timer); clearTimeout(staleTimer);
+  clearScreen('Screen paused.'); closeChat(); note(''); status('Paused');
+  frameRequest?.abort();
+}
+function resumeViewer() {
+  if (restoreChat && paired && canChat) openChat();
+  restoreChat = false;
+  schedule(0);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else resumeViewer(); });
+window.addEventListener('pagehide', pause);
+window.addEventListener('pageshow', resumeViewer);
+window.addEventListener('resize', () => { pointer = null; });
+(async () => {
+  if (location.protocol !== 'https:') { showPair('Open the HTTPS address shown on your computer.'); $('connect').disabled = true; return; }
+  try { openSession(await request('session')); }
+  catch (error) { showPair(error.status === 401 ? '' : 'Could not reach the computer. Check the connection.'); }
+})();
+</script>
+</body>
+</html>

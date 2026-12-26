@@ -1,0 +1,12 @@
+{
+  "version": "codex-cli 0.180.0-alpha.5.1",
+  "platform": "Windows x64",
+  "exe_sha256": "354298e06c4272b6e5413bfd0554bc8f35e7862bc0dabe432909948964751beb",
+  "release_exe_sha256": "0b53216fc02efdb798c4fb386ed67521fac391196b29a6e8d2eaef70151de486",
+  "source_tag": "rust-v0.180.0-alpha.5.1",
+  "source_commit": "60f833706f78dd3b923817d27484e6c6b1d79684",
+  "schemas": {
+    "protocol.json": "71641d03f8c648d0138a37f45dd4874ca2949c9c5afa607e83b0f916966b49fd",
+    "protocol.experimental.json": "361f85af12e3e9bc0f4246f1cc59ce05f2fad11f6b37f0c232eeb77f485ca4a0"
+  }
+}

@@ -1,0 +1,3 @@
+# Preserve the pinned upstream generator bytes on Windows checkouts.
+/protocol.json -text
+/protocol.experimental.json -text

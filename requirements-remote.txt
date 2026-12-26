@@ -1,0 +1,5 @@
+# Windows host packages, verified with Python 3.12. ReportLab supplies the offline address QR.
+pywin32==312
+Pillow==12.2.0
+cryptography==49.0.0
+reportlab==5.0.0
